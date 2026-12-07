@@ -1,0 +1,13 @@
+LIBRARY SoLoud_Kdmapi
+EXPORTS
+    InitializeKDMAPIStream
+    TerminateKDMAPIStream
+    ResetKDMAPIStream
+    ReturnKDMAPIVer
+    IsKDMAPIAvailable
+    LoadCustomSoundFontsList
+    SendDirectData
+    SendDirectDataNoBuf
+    SendDirectLongData
+    SendDirectLongDataNoBuf
+    SendCustomEvent

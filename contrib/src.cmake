@@ -27,6 +27,7 @@ set (TARGET_HEADERS
 	${HEADER_PATH}/soloud_freeverbfilter.h
 	${HEADER_PATH}/soloud_internal.h
 	${HEADER_PATH}/soloud_lofifilter.h
+	${HEADER_PATH}/soloud_midi.h
 	${HEADER_PATH}/soloud_misc.h
 	${HEADER_PATH}/soloud_monotone.h
 	${HEADER_PATH}/soloud_noise.h
@@ -34,6 +35,7 @@ set (TARGET_HEADERS
 	${HEADER_PATH}/soloud_queue.h
 	${HEADER_PATH}/soloud_robotizefilter.h
 	${HEADER_PATH}/soloud_sfxr.h
+	${HEADER_PATH}/soloud_soundfont.h
 	${HEADER_PATH}/soloud_speech.h
 	${HEADER_PATH}/soloud_tedsid.h
 	${HEADER_PATH}/soloud_thread.h
@@ -85,6 +87,9 @@ set (AUDIOSOURCES_SOURCES
 	${AUDIOSOURCES_PATH}/ay/sndrender.h
 	${AUDIOSOURCES_PATH}/ay/soloud_ay.cpp
 
+	# midi
+	${AUDIOSOURCES_PATH}/midi/soloud_midi.cpp
+
 	# monotone
 	${AUDIOSOURCES_PATH}/monotone/soloud_monotone.cpp
 
@@ -97,6 +102,9 @@ set (AUDIOSOURCES_SOURCES
 
 	# sfxr
 	${AUDIOSOURCES_PATH}/sfxr/soloud_sfxr.cpp
+
+	# soundfont
+	${AUDIOSOURCES_PATH}/soundfont/soloud_soundfont.cpp
 
 	# speech
 	${AUDIOSOURCES_PATH}/speech/Elements.def
@@ -233,6 +241,11 @@ if (SOLOUD_BACKEND_WINMM)
 		${BACKENDS_SOURCES}
 		${BACKENDS_PATH}/winmm/soloud_winmm.cpp
 	)
+
+	set (LINK_LIBRARIES
+		${LINK_LIBRARIES}
+		winmm
+	)
 endif()
 
 if (SOLOUD_BACKEND_WASAPI)
@@ -241,6 +254,11 @@ if (SOLOUD_BACKEND_WASAPI)
 	set (BACKENDS_SOURCES
 		${BACKENDS_SOURCES}
 		${BACKENDS_PATH}/wasapi/soloud_wasapi.cpp
+	)
+
+	set (LINK_LIBRARIES
+		${LINK_LIBRARIES}
+		ole32
 	)
 endif()
 

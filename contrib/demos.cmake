@@ -36,3 +36,21 @@ soloud_add_demo(null ${SOURCE_PATH}/null/main.cpp)
 # )
 soloud_add_demo(simplest ${SOURCE_PATH}/simplest/main.cpp)
 soloud_add_demo(welcome ${SOURCE_PATH}/welcome/main.cpp)
+
+
+# MIDI synth demos (Windows only).
+#  SoLoud_Kdmapi     - synth DLL exporting the KDMAPI entry points, so
+#                      KDMAPI hosts (OmniMIDI, Keppy's Synthesizer, ...)
+#                      can drive it.
+#  SoLoud_KdmapiTest - console harness that loads the DLL through its
+#                      exports and plays a short sequence.
+if (WIN32)
+	add_library (SoLoud_Kdmapi SHARED
+		${SOURCE_PATH}/kdmapi/kdmapi_exports.cpp
+		${SOURCE_PATH}/kdmapi/kdmapi.def
+	)
+	target_link_libraries (SoLoud_Kdmapi soloud)
+
+	add_executable (SoLoud_KdmapiTest ${SOURCE_PATH}/kdmapi_test/main.cpp)
+	add_dependencies (SoLoud_KdmapiTest SoLoud_Kdmapi)
+endif ()
