@@ -68,6 +68,7 @@ namespace SoLoud
 		mVoicePolicy = VOICE_POLICY_SKIP;
 		mVoiceLimit = DEFAULT_VOICE_LIMIT;
 		mStealScanLimit = 6;
+		mMixer = MIXER_FLOAT;
 		mNextStealSearchIndex = 0;
 		mVoiceOrder = 0;
 		mAttackOverride = -1.0f;
@@ -322,6 +323,18 @@ namespace SoLoud
 	{
 		std::lock_guard<std::mutex> lock(mLock);
 		return mStealScanLimit;
+	}
+
+	void MidiSynthInstance::setMixer(int aMixer)
+	{
+		std::lock_guard<std::mutex> lock(mLock);
+		mMixer = aMixer;
+	}
+
+	int MidiSynthInstance::getMixer()
+	{
+		std::lock_guard<std::mutex> lock(mLock);
+		return mMixer;
 	}
 
 	void MidiSynthInstance::setEnvelopeOverrides(float aAttack, float aDecay, float aSustain, float aRelease)
@@ -783,136 +796,11 @@ namespace SoLoud
 			return aSamplesToRead;
 
 		const short *samples = sf->getSampleData();
-		float *outL = aBuffer;
-		float *outR = mono ? aBuffer : aBuffer + stride;
 
-		for (unsigned int s = 0; s < aSamplesToRead; s++)
-		{
-			float left = 0.0f;
-			float right = 0.0f;
-
-			for (size_t ai = 0; ai < mActive.size(); )
-			{
-				int index = mActive[ai];
-				Voice &v = mVoices[index];
-				if (v.zone == 0)
-				{
-					deactivateVoiceLocked(index);
-					continue;
-				}
-
-				// Volume envelope: delay, linear attack, hold, exponential
-				// decay, sustain, exponential release.
-				switch (v.stage)
-				{
-				case STAGE_DELAY:
-					v.delayRemaining -= 1.0;
-					if (v.delayRemaining <= 0.0)
-					{
-						v.stage = STAGE_ATTACK;
-						v.env = 0.0f;
-					}
-					break;
-				case STAGE_ATTACK:
-					v.env += v.attackInc;
-					if (v.env >= 1.0f)
-					{
-						v.env = 1.0f;
-						if (v.holdRemaining > 0.0)
-							v.stage = STAGE_HOLD;
-						else if (v.decayMul > 0.0f && v.sustainLevel < 1.0f)
-							v.stage = STAGE_DECAY;
-						else
-						{
-							v.stage = STAGE_SUSTAIN;
-							v.env = v.sustainLevel;
-						}
-					}
-					break;
-				case STAGE_HOLD:
-					v.holdRemaining -= 1.0;
-					if (v.holdRemaining <= 0.0)
-					{
-						if (v.decayMul > 0.0f && v.sustainLevel < 1.0f)
-							v.stage = STAGE_DECAY;
-						else
-						{
-							v.stage = STAGE_SUSTAIN;
-							v.env = v.sustainLevel;
-						}
-					}
-					break;
-				case STAGE_DECAY:
-					v.env *= v.decayMul;
-					if (v.env <= v.sustainLevel || v.env <= 1.0e-6f)
-					{
-						v.env = v.sustainLevel;
-						v.stage = STAGE_SUSTAIN;
-					}
-					break;
-				case STAGE_SUSTAIN:
-					v.env = v.sustainLevel;
-					break;
-				case STAGE_RELEASE:
-					v.env *= v.releaseMul;
-					if (v.env <= 1.0e-5f)
-					{
-						v.env = 0.0f;
-						deactivateVoiceLocked(index);
-						continue;
-					}
-					break;
-				default:
-					deactivateVoiceLocked(index);
-					continue;
-				}
-
-				const SoundFont::Zone &z = *v.zone;
-				bool looping = z.loopMode == 1 || (z.loopMode == 3 && v.stage != STAGE_RELEASE);
-				if (looping)
-				{
-					double loopLength = (double)(z.loopEnd - z.loopStart);
-					if (loopLength > 0.0)
-					{
-						while (v.pos >= z.loopEnd)
-							v.pos -= loopLength;
-					}
-				}
-
-				if (v.pos >= (double)z.sampleFrames || v.pos < 0.0)
-				{
-					deactivateVoiceLocked(index);
-					continue;
-				}
-
-				int sampleIndex = (int)v.pos;
-				float frac = (float)(v.pos - (double)sampleIndex);
-				const short *base = samples + z.sampleOffset;
-				float a = (float)base[(size_t)sampleIndex * z.stride] * (1.0f / 32768.0f);
-				float b = (sampleIndex + 1 < z.sampleFrames) ?
-					(float)base[(size_t)(sampleIndex + 1) * z.stride] * (1.0f / 32768.0f) : a;
-				float value = a + (b - a) * frac;
-
-				v.pos += v.step;
-
-				float sample = value * v.env;
-				left += sample * v.leftGain;
-				right += sample * v.rightGain;
-				ai++;
-			}
-
-			// Leave the level unclipped; SoLoud limits or clips the mix.
-
-			if (mono)
-			{
-				outL[s] = (left + right) * 0.5f;
-			}
-			else
-			{
-				outL[s] = left;
-				outR[s] = right;
-			}
-		}
+		if (mMixer == MIXER_INT)
+			mixVoicesIntLocked(aBuffer, aSamplesToRead, aBufferSize, samples);
+		else
+			mixVoicesFloatLocked(aBuffer, aSamplesToRead, aBufferSize, samples);
 
 		mActiveVoices = (unsigned int)mActive.size();
 		return aSamplesToRead;
@@ -938,6 +826,7 @@ namespace SoLoud
 		mVoicePolicy = VOICE_POLICY_SKIP;
 		mVoiceLimit = MidiSynthInstance::DEFAULT_VOICE_LIMIT;
 		mStealScanLimit = 6;
+		mMixer = MIXER_FLOAT;
 		mAttackOverride = -1.0f;
 		mDecayOverride = -1.0f;
 		mSustainOverride = -1.0f;
@@ -956,6 +845,7 @@ namespace SoLoud
 		mInstance->setVoicePolicy(mVoicePolicy);
 		mInstance->setVoiceLimit(mVoiceLimit);
 		mInstance->setStealScanLimit(mStealScanLimit);
+		mInstance->setMixer(mMixer);
 		mInstance->setEnvelopeOverrides(mAttackOverride, mDecayOverride, mSustainOverride, mReleaseOverride);
 		return mInstance;
 	}
@@ -998,6 +888,18 @@ namespace SoLoud
 	int MidiSynth::getStealScanLimit()
 	{
 		return mInstance ? mInstance->getStealScanLimit() : mStealScanLimit;
+	}
+
+	void MidiSynth::setMixer(int aMixer)
+	{
+		mMixer = aMixer;
+		if (mInstance)
+			mInstance->setMixer(aMixer);
+	}
+
+	int MidiSynth::getMixer()
+	{
+		return mInstance ? mInstance->getMixer() : mMixer;
 	}
 
 	void MidiSynth::setEnvelopeOverrides(float aAttack, float aDecay, float aSustain, float aRelease)

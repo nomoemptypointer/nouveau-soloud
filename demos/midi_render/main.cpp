@@ -67,6 +67,7 @@ namespace
 			tempo(1.0), bpm(0.0), transpose(0), reverb(0.0),
 			noDrums(false), formatFloat(true), voices(0), stealScan(6),
 			attack(-1.0), decay(-1.0), sustain(-1.0), release(-1.0),
+			mixer(SoLoud::MIXER_FLOAT),
 			policy(SoLoud::VOICE_POLICY_STEAL_OLDEST)
 		{
 		}
@@ -92,6 +93,7 @@ namespace
 		double sustain;
 		double release;
 		int policy;
+		int mixer;
 		std::vector<int> muteChannels;
 		std::vector<int> soloChannels;
 		std::vector<int> muteTracks;
@@ -121,6 +123,7 @@ namespace
 		fprintf(aOut, "  --policy <mode>       Full voice policy: skip, oldest, quietest (default oldest)\n");
 		fprintf(aOut, "  --voices <n>          Voice limit shared by all channels, 1-10000000 (default 1000000)\n");
 		fprintf(aOut, "  --steal-scan <n>      Voices checked per steal for oldest, 1-1000000 (default 6)\n");
+		fprintf(aOut, "  --mixer <mode>        Voice mixer: float (default) or int (int64 Q15, no clamp at 1.0)\n");
 		fprintf(aOut, "  --attack <s>          Override SoundFont attack, 0-60 s (default: SoundFont)\n");
 		fprintf(aOut, "  --decay <s>           Override SoundFont decay, 0-60 s, exponential (default: SoundFont)\n");
 		fprintf(aOut, "  --sustain <level>     Override SoundFont sustain level, 0-1 (default: SoundFont)\n");
@@ -471,6 +474,19 @@ namespace
 					if (!parseIntInRange(value, 1, 1000000, aOptions.stealScan))
 					{
 						aError = "--steal-scan must be an integer from 1 to 1000000";
+						return -1;
+					}
+				}
+				else if (name == "--mixer")
+				{
+					if (!takeValue(value)) return -1;
+					if (equalsIgnoreCase(value, "float"))
+						aOptions.mixer = SoLoud::MIXER_FLOAT;
+					else if (equalsIgnoreCase(value, "int"))
+						aOptions.mixer = SoLoud::MIXER_INT;
+					else
+					{
+						aError = "--mixer must be float or int";
 						return -1;
 					}
 				}
@@ -1542,6 +1558,7 @@ namespace
 			if (aOptions.voices > 0)
 				synth.setVoiceLimit(aOptions.voices);
 			synth.setStealScanLimit(aOptions.stealScan);
+			synth.setMixer(aOptions.mixer);
 			// Negative values keep the SoundFont envelope for that stage.
 			synth.setEnvelopeOverrides(
 				aOptions.attack >= 0.0 ? (float)aOptions.attack : -1.0f,

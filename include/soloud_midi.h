@@ -52,6 +52,13 @@ namespace SoLoud
 		VOICE_POLICY_STEAL_QUIETEST = 2
 	};
 
+	// Mixer used by MidiSynthInstance::getAudio.
+	enum MIXER_MODE
+	{
+		MIXER_FLOAT = 0,
+		MIXER_INT = 1
+	};
+
 	// Polyphonic MIDI synthesizer audio source.
 	//
 	// It renders the zones of a SoundFont (see soloud_soundfont.h) and takes
@@ -170,6 +177,9 @@ namespace SoLoud
 		void fadeVoiceOutLocked(int aIndex);
 		int resolvePreset(unsigned char aChannel);
 		void updateVoiceStepLocked(Voice &aVoice);
+		bool advanceVoiceLocked(int aIndex, const short *aSamples, int &aSampleA, int &aSampleB, unsigned int &aFracQ16);
+		void mixVoicesFloatLocked(float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize, const short *aSamples);
+		void mixVoicesIntLocked(float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize, const short *aSamples);
 
 		MidiSynth *mParent;
 		// Voices are allocated on demand, up to mVoiceLimit sounding at once
@@ -185,6 +195,7 @@ namespace SoLoud
 		int mVoicePolicy;
 		int mVoiceLimit;
 		int mStealScanLimit;		// active voices checked per steal (umix default 6)
+		int mMixer;
 		int mNextStealSearchIndex;
 		unsigned long long mVoiceOrder;
 		float mAttackOverride;	// seconds, < 0 = use the SoundFont value
@@ -207,6 +218,9 @@ namespace SoLoud
 		// become 1.
 		void setStealScanLimit(int aLimit);
 		int getStealScanLimit();
+		// Mixer used by getAudio: MIXER_FLOAT (default) or MIXER_INT.
+		void setMixer(int aMixer);
+		int getMixer();
 		// Override the SoundFont ADSR. Pass a negative value to keep the
 		// SoundFont value for that stage. Sustain is linear 0..1; times are in
 		// seconds. Decay and release are exponential.
@@ -251,6 +265,9 @@ namespace SoLoud
 		// See MidiSynthInstance::setStealScanLimit. Default 6.
 		void setStealScanLimit(int aLimit);
 		int getStealScanLimit();
+		// See MidiSynthInstance::setMixer. Default MIXER_FLOAT.
+		void setMixer(int aMixer);
+		int getMixer();
 		// Override the SoundFont ADSR; negative values keep the SoundFont value.
 		void setEnvelopeOverrides(float aAttack, float aDecay, float aSustain, float aRelease);
 		// Number of voices currently sounding in the played instance, for diagnostics.
@@ -262,6 +279,7 @@ namespace SoLoud
 		int mVoicePolicy;
 		int mVoiceLimit;
 		int mStealScanLimit;
+		int mMixer;
 		float mAttackOverride;
 		float mDecayOverride;
 		float mSustainOverride;

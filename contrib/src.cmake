@@ -51,6 +51,11 @@ set (TARGET_HEADERS
 set (CORE_PATH ${SOURCE_PATH}/core)
 set (CORE_SOURCES
 	${CORE_PATH}/soloud.cpp
+	${CORE_PATH}/soloud_clip.cpp
+	${CORE_PATH}/soloud_mix.cpp
+	${CORE_PATH}/soloud_mix_int.cpp
+	${CORE_PATH}/soloud_pan.cpp
+	${CORE_PATH}/soloud_resample.cpp
 	${CORE_PATH}/soloud_audiosource.cpp
 	${CORE_PATH}/soloud_bus.cpp
 	${CORE_PATH}/soloud_core_3d.cpp
@@ -89,6 +94,9 @@ set (AUDIOSOURCES_SOURCES
 
 	# midi
 	${AUDIOSOURCES_PATH}/midi/soloud_midi.cpp
+	${AUDIOSOURCES_PATH}/midi/soloud_midi_mix.cpp
+	${AUDIOSOURCES_PATH}/midi/soloud_midi_mix_float.cpp
+	${AUDIOSOURCES_PATH}/midi/soloud_midi_mix_int.cpp
 
 	# monotone
 	${AUDIOSOURCES_PATH}/monotone/soloud_monotone.cpp

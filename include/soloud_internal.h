@@ -88,6 +88,12 @@ namespace SoLoud
 
 	// Convert to 16-bit and interlace samples in a buffer. From 11112222 to 12121212
 	void interlace_samples_s16(const float *aSourceBuffer, short *aDestBuffer, unsigned int aSamples, unsigned int aChannels, unsigned int aStride);
+
+	// Voice sample mixing helpers (split out of soloud.cpp).
+	void panAndExpand(AudioSourceInstance *aVoice, float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize, float *aScratch, unsigned int aChannels);
+	void resample_point(float *aSrc, float *aSrc1, float *aDst, int aSrcOffset, int aDstSampleCount, int aStepFixed);
+	void resample_linear(float *aSrc, float *aSrc1, float *aDst, int aSrcOffset, int aDstSampleCount, int aStepFixed);
+	void resample_catmullrom(float *aSrc, float *aSrc1, float *aDst, int aSrcOffset, int aDstSampleCount, int aStepFixed);
 };
 
 #define FOR_ALL_VOICES_PRE \
