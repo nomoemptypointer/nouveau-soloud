@@ -25,6 +25,10 @@ freely, subject to the following restrictions:
 #include <string.h>
 #include <math.h>
 #include <vector>
+#if defined(SOLOUD_SSE_INTRINSICS)
+#include <xmmintrin.h>
+#include <emmintrin.h>
+#endif
 #include "soloud_internal.h"
 
 #define FIXPOINT_FRAC_BITS 20
@@ -232,12 +236,28 @@ namespace SoLoud
 				
 				// Handle panning and channel expansion (and/or shrinking)
 				panAndExpand(voice, aBuffer, aSamplesToRead, aBufferSize, aScratch, aChannels);
-				for (i = 0; i < aSamplesToRead; i++)
-					for (j = 0; j < aChannels; j++)
+				for (j = 0; j < aChannels; j++)
+				{
+					float *src = aBuffer + j * aBufferSize;
+					long long *dst = acc.data() + j * aBufferSize;
+					unsigned int k = 0;
+#if defined(SOLOUD_SSE_INTRINSICS)
+					const __m128 scale = _mm_set1_ps(32768.0f);
+					for (; k + 4 <= aSamplesToRead; k += 4)
 					{
-						acc[i + j * aBufferSize] += (long long)(aBuffer[i + j * aBufferSize] * 32768.0f);
-						aBuffer[i + j * aBufferSize] = 0.0f;
+						__m128 v = _mm_mul_ps(_mm_loadu_ps(src + k), scale);
+						__m128i iv = _mm_cvtps_epi32(v);
+						int tmp[4];
+						_mm_storeu_si128((__m128i *)tmp, iv);
+						unsigned int t;
+						for (t = 0; t < 4; t++)
+							dst[k + t] += (long long)tmp[t];
 					}
+#endif
+					for (; k < aSamplesToRead; k++)
+						dst[k] += (long long)(src[k] * 32768.0f);
+					memset(src, 0, sizeof(float) * aSamplesToRead);
+				}
 
 				// clear voice if the sound is over
 				if (!(voice->mFlags & (AudioSourceInstance::LOOPING | AudioSourceInstance::DISABLE_AUTOSTOP)) && voice->hasEnded())

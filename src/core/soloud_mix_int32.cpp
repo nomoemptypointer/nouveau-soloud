@@ -25,6 +25,10 @@ freely, subject to the following restrictions:
 #include <string.h>
 #include <math.h>
 #include <vector>
+#if defined(SOLOUD_SSE_INTRINSICS)
+#include <xmmintrin.h>
+#include <emmintrin.h>
+#endif
 #include "soloud_internal.h"
 
 #define FIXPOINT_FRAC_BITS 20
@@ -232,15 +236,31 @@ namespace SoLoud
 				
 				// Handle panning and channel expansion (and/or shrinking)
 				panAndExpand(voice, aBuffer, aSamplesToRead, aBufferSize, aScratch, aChannels);
-				for (i = 0; i < aSamplesToRead; i++)
-					for (j = 0; j < aChannels; j++)
+				for (j = 0; j < aChannels; j++)
+				{
+					float *src = aBuffer + j * aBufferSize;
+					int *dst = acc.data() + j * aBufferSize;
+					unsigned int k = 0;
+#if defined(SOLOUD_SSE_INTRINSICS)
+					const __m128 scale = _mm_set1_ps(32768.0f);
+					for (; k + 4 <= aSamplesToRead; k += 4)
 					{
-						long long _v = (long long)acc[i + j * aBufferSize] + (long long)(aBuffer[i + j * aBufferSize] * 32768.0f);
+						__m128 v = _mm_mul_ps(_mm_loadu_ps(src + k), scale);
+						__m128i iv = _mm_cvtps_epi32(v);
+						__m128i cur = _mm_loadu_si128((const __m128i *)(dst + k));
+						__m128i sum = _mm_add_epi32(cur, iv);
+						_mm_storeu_si128((__m128i *)(dst + k), sum);
+					}
+#endif
+					for (; k < aSamplesToRead; k++)
+					{
+						long long _v = (long long)dst[k] + (long long)(src[k] * 32768.0f);
 						if (_v > 2147483647LL) _v = 2147483647LL;
 						else if (_v < -2147483648LL) _v = -2147483648LL;
-						acc[i + j * aBufferSize] = (int)_v;
-						aBuffer[i + j * aBufferSize] = 0.0f;
+						dst[k] = (int)_v;
 					}
+					memset(src, 0, sizeof(float) * aSamplesToRead);
+				}
 
 				// clear voice if the sound is over
 				if (!(voice->mFlags & (AudioSourceInstance::LOOPING | AudioSourceInstance::DISABLE_AUTOSTOP)) && voice->hasEnded())
@@ -361,9 +381,24 @@ namespace SoLoud
 
 		// Convert the int64 Q15 accumulator back to float without clamping,
 		// so values can exceed 1.0 like the float mixer.
-		for (i = 0; i < aSamplesToRead; i++)
-			for (j = 0; j < aChannels; j++)
-				aBuffer[i + j * aBufferSize] = (float)(acc[i + j * aBufferSize] / 32768.0f);
+		for (j = 0; j < aChannels; j++)
+		{
+			float *dst = aBuffer + j * aBufferSize;
+			int *src = acc.data() + j * aBufferSize;
+			unsigned int k = 0;
+#if defined(SOLOUD_SSE_INTRINSICS)
+			const __m128 inv = _mm_set1_ps(1.0f / 32768.0f);
+			for (; k + 4 <= aSamplesToRead; k += 4)
+			{
+				__m128i iv = _mm_loadu_si128((const __m128i *)(src + k));
+				__m128 fv = _mm_cvtepi32_ps(iv);
+				fv = _mm_mul_ps(fv, inv);
+				_mm_storeu_ps(dst + k, fv);
+			}
+#endif
+			for (; k < aSamplesToRead; k++)
+				dst[k] = (float)(src[k] / 32768.0f);
+		}
 	}
 }
 
