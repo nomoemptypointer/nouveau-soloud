@@ -12,7 +12,7 @@ freely, subject to the following restrictions:
 
    1. The origin of this software must not be misrepresented; you must not
    claim that you wrote the original software. If you use this software
-   in a product, an acknowledgment in the product documentation would be
+   in a product, an acknowledgment in the product documentation will be
    appreciated but is not required.
 
    2. Altered source versions must be plainly marked as such, and must not be
@@ -26,6 +26,7 @@ freely, subject to the following restrictions:
 #define SOLOUD_MIDI_H
 
 #include <mutex>
+#include <vector>
 
 #include "soloud.h"
 #include "soloud_audiosource.h"
@@ -40,7 +41,11 @@ namespace SoLoud
 	{
 		// Ignore the new note (default).
 		VOICE_POLICY_SKIP = 0,
-		// Cut the voice that has been sounding for the longest time.
+		// Steal like umix's VoiceHandler: scan a few active voices round-robin
+		// (see setStealScanLimit, default 6). A released voice loses to any
+		// active voice, and among released voices the one with the lowest
+		// envelope * volume is cut first; among active voices the oldest is
+		// cut first.
 		VOICE_POLICY_STEAL_OLDEST = 1,
 		// Cut the quietest voice.
 		VOICE_POLICY_STEAL_QUIETEST = 2
@@ -55,12 +60,19 @@ namespace SoLoud
 	//
 	// The soundfont is not owned by the synth; load one SoundFont object and
 	// share it between synth instances.
+	//
+	// The volume envelope follows the SoundFont ADSR values: a linear attack, an
+	// exponential decay, the sustain level, and an exponential release. Delay
+	// and hold stages are also honored. The four stages can be overridden for
+	// the whole synth with setEnvelopeOverrides().
 	class MidiSynthInstance : public AudioSourceInstance
 	{
 	public:
 		enum
 		{
-			MAX_VOICES = 1024,
+			// Voices are shared by all 16 channels; the default limit is one
+			// million sounding voices per synth instance.
+			DEFAULT_VOICE_LIMIT = 1000000,
 			CHANNEL_COUNT = 16,
 			// General MIDI percussion channel, zero based.
 			DRUM_CHANNEL = 9,
@@ -85,57 +97,97 @@ namespace SoLoud
 		unsigned int getActiveVoiceCount();
 
 	private:
+		enum
+		{
+			STAGE_IDLE = 0,
+			STAGE_DELAY = 1,
+			STAGE_ATTACK = 2,
+			STAGE_HOLD = 3,
+			STAGE_DECAY = 4,
+			STAGE_SUSTAIN = 5,
+			STAGE_RELEASE = 6
+		};
+
+		// Voice flags stored in Voice::flags.
+		enum
+		{
+			VOICE_ACTIVE = 1,
+			VOICE_HELD = 2
+		};
+
+		// Compact voice record (80 bytes on 64-bit targets): small fields are
+		// bytes and the fields are ordered to avoid padding.
 		struct Voice
 		{
-			bool active;
-			bool held;			// note off received, sustain pedal is down
-			int channel;
-			int note;
+			double pos;					// position in sample frames
+			double step;				// frames per output sample
 			const SoundFont::Zone *zone;
-			double pos;			// position in sample frames
-			double step;		// frames per output sample
-			int stage;			// 0 idle, 1 attack, 2 hold, 3 decay, 4 sustain, 5 release
 			unsigned long long startOrder;
 			float env;
 			float attackInc;
-			double holdRemaining;
-			float decayInc;
-			float releaseInc;
+			float holdRemaining;		// samples
+			float delayRemaining;		// samples
+			float decayMul;				// per-sample exponential decay factor; 0 = no decay
+			float releaseMul;			// per-sample exponential release factor
 			float sustainLevel;
-			float velocityGain;
 			float leftGain;
 			float rightGain;
+			int activePos;				// index in mActive while active
+			unsigned char channel;		// 0..15
+			unsigned char note;			// 0..127
+			unsigned char velocity;		// 0..127
+			unsigned char stage;			// see STAGE_* above
+			unsigned char flags;			// VOICE_ACTIVE | VOICE_HELD
 		};
 
+		// Compact per-channel state: values are kept as the MIDI bytes they
+		// come from and converted to floats only when gains are computed.
 		struct Channel
 		{
-			int bank;
-			int program;
-			float volume;		// CC7
-			float expression;	// CC11
-			float pan;			// CC10, -1..1
-			int bend;			// -8192..8191
-			bool sustain;		// CC64
+			unsigned short bank;		// 0..16383
+			short bend;				// -8192..8191
+			unsigned char program;		// 0..127
+			unsigned char volume;		// CC7, 0..127
+			unsigned char expression;	// CC11, 0..127
+			unsigned char pan;			// CC10, 0..127, 64 = center
+			unsigned char sustain;		// CC64, 0 or 1
 		};
 
-		void noteOnLocked(int aChannel, int aNote, int aVelocity);
-		void noteOffLocked(int aChannel, int aNote);
-		void controlChangeLocked(int aChannel, int aController, int aValue);
-		void releaseVoice(Voice &aVoice);
+		void noteOnLocked(unsigned char aChannel, unsigned char aNote, unsigned char aVelocity);
+		void noteOffLocked(unsigned char aChannel, unsigned char aNote);
+		void controlChangeLocked(unsigned char aChannel, unsigned char aController, unsigned char aValue);
+		void releaseVoice(int aIndex);
+		bool releaseKeepsVoice(const Voice &aVoice) const;
+		void deactivateVoiceLocked(int aIndex);
 		void killAllLocked();
-		void releaseHeldNotesLocked(int aChannel);
-		void updateChannelGains(int aChannel);
-		Voice *allocateVoice(unsigned long long aSkipFromOrder);
-		int resolvePreset(int aChannel);
+		void releaseHeldNotesLocked(unsigned char aChannel);
+		void updateChannelGains(unsigned char aChannel);
+		int allocateVoice(unsigned long long aSkipFromOrder);
+		int findVoiceToSteal();
+		unsigned long long voiceStealScore(const Voice &aVoice) const;
+		int resolvePreset(unsigned char aChannel);
 		void updateVoiceStepLocked(Voice &aVoice);
 
 		MidiSynth *mParent;
-		Voice mVoices[MAX_VOICES];
+		// Voices are allocated on demand, up to mVoiceLimit sounding at once
+		// across all channels. The free list makes slot reuse cheap, and the
+		// active list keeps mixing and stealing proportional to sounding notes,
+		// not to the voice limit.
+		std::vector<Voice> mVoices;
+		std::vector<int> mActive;
+		std::vector<int> mFreeSlots;
 		Channel mChannelState[CHANNEL_COUNT];
 		std::mutex mLock;
 		unsigned int mActiveVoices;
 		int mVoicePolicy;
+		int mVoiceLimit;
+		int mStealScanLimit;		// active voices checked per steal (umix default 6)
+		int mNextStealSearchIndex;
 		unsigned long long mVoiceOrder;
+		float mAttackOverride;	// seconds, < 0 = use the SoundFont value
+		float mDecayOverride;	// seconds, < 0 = use the SoundFont value
+		float mSustainOverride;	// linear 0..1, < 0 = use the SoundFont value
+		float mReleaseOverride;	// seconds, < 0 = use the SoundFont value
 
 	public:
 		// Changing the samplerate retunes voices that are already sounding.
@@ -143,6 +195,19 @@ namespace SoLoud
 		// See VOICE_POLICY.
 		void setVoicePolicy(int aPolicy);
 		int getVoicePolicy();
+		// Maximum sounding voices for this instance, shared by every channel.
+		// Default is DEFAULT_VOICE_LIMIT (1000000). Values below 1 become 1.
+		void setVoiceLimit(int aLimit);
+		int getVoiceLimit();
+		// How many active voices the oldest/umix steal policy scans per steal.
+		// Default 6, like umix's VoiceHandler.StealScanLimit. Values below 1
+		// become 1.
+		void setStealScanLimit(int aLimit);
+		int getStealScanLimit();
+		// Override the SoundFont ADSR. Pass a negative value to keep the
+		// SoundFont value for that stage. Sustain is linear 0..1; times are in
+		// seconds. Decay and release are exponential.
+		void setEnvelopeOverrides(float aAttack, float aDecay, float aSustain, float aRelease);
 	};
 
 	class MidiSynth : public AudioSource
@@ -176,6 +241,15 @@ namespace SoLoud
 		// See VOICE_POLICY. SKIP by default, so nothing is cut unless asked.
 		void setVoicePolicy(int aPolicy);
 		int getVoicePolicy();
+		// Maximum sounding voices for the played instance, shared by every
+		// channel. Default is MidiSynthInstance::DEFAULT_VOICE_LIMIT (1000000).
+		void setVoiceLimit(int aLimit);
+		int getVoiceLimit();
+		// See MidiSynthInstance::setStealScanLimit. Default 6.
+		void setStealScanLimit(int aLimit);
+		int getStealScanLimit();
+		// Override the SoundFont ADSR; negative values keep the SoundFont value.
+		void setEnvelopeOverrides(float aAttack, float aDecay, float aSustain, float aRelease);
 		// Number of voices currently sounding in the played instance, for diagnostics.
 		unsigned int getInstanceVoiceCount();
 
@@ -183,6 +257,12 @@ namespace SoLoud
 		SoundFont *mSoundFont;
 		MidiSynthInstance *mInstance;
 		int mVoicePolicy;
+		int mVoiceLimit;
+		int mStealScanLimit;
+		float mAttackOverride;
+		float mDecayOverride;
+		float mSustainOverride;
+		float mReleaseOverride;
 	};
 };
 

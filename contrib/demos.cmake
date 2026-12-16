@@ -28,6 +28,7 @@ soloud_add_demo(enumerate ${SOURCE_PATH}/enumerate/main.cpp)
 # 	${SOURCE_PATH}/megademo/tedsid.cpp
 # 	${SOURCE_PATH}/megademo/virtualvoices.cpp
 # )
+soloud_add_demo(midi_render ${SOURCE_PATH}/midi_render/main.cpp)
 soloud_add_demo(null ${SOURCE_PATH}/null/main.cpp)
 # soloud_add_demo(piano
 # 	${SOURCE_PATH}/piano/main.cpp

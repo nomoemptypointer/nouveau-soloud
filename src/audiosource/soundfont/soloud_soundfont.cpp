@@ -42,6 +42,7 @@ namespace SoLoud
 			GEN_START_ADDRS_COARSE_OFFSET = 4,
 			GEN_END_ADDRS_COARSE_OFFSET = 12,
 			GEN_PAN = 17,
+			GEN_DELAY_VOL_ENV = 33,
 			GEN_ATTACK_VOL_ENV = 34,
 			GEN_HOLD_VOL_ENV = 35,
 			GEN_DECAY_VOL_ENV = 36,
@@ -110,6 +111,7 @@ namespace SoLoud
 				attCb = 0;
 				pan = 0;
 				sustainCb = 0;
+				delayTc = -12000;
 				attackTc = -12000;
 				holdTc = -12000;
 				decayTc = -12000;
@@ -125,7 +127,7 @@ namespace SoLoud
 			int sampleModes;
 			int startOffset, endOffset, loopStartOffset, loopEndOffset;
 			int attCb, pan, sustainCb;
-			int attackTc, holdTc, decayTc, releaseTc;
+			int delayTc, attackTc, holdTc, decayTc, releaseTc;
 			int scaleTuning;
 		};
 
@@ -142,6 +144,7 @@ namespace SoLoud
 				attCb = 0;
 				pan = 0;
 				sustainCb = 0;
+				delayTc = 0;
 				attackTc = 0;
 				holdTc = 0;
 				decayTc = 0;
@@ -153,7 +156,7 @@ namespace SoLoud
 			bool hasInstrument;
 			int instrumentId;
 			int attCb, pan, sustainCb;
-			int attackTc, holdTc, decayTc, releaseTc;
+			int delayTc, attackTc, holdTc, decayTc, releaseTc;
 			int tuneCents;
 		};
 
@@ -168,7 +171,7 @@ namespace SoLoud
 			int sampleRate;
 			int rootKey;
 			int attCb, pan, sustainCb;
-			int attackTc, holdTc, decayTc, releaseTc;
+			int delayTc, attackTc, holdTc, decayTc, releaseTc;
 			int coarse, fine, tuneCents;
 		};
 
@@ -303,32 +306,40 @@ namespace SoLoud
 			case GEN_END_LOOP_ADDRS_COARSE_OFFSET:
 				aParams.loopEndOffset += amount * 32768;
 				break;
+			// Instrument zone generators are absolute values. A local zone
+			// overrides the global zone and the defaults only apply when a
+			// generator is absent, so these must be assigned, not added (adding
+			// would bias timecents by the -12000 default, making envelopes
+			// 1024 times too short).
 			case GEN_PAN:
-				aParams.pan += amount;
+				aParams.pan = amount;
 				break;
 			case GEN_INITIAL_ATTENUATION:
-				aParams.attCb += (int)aGen.amount;
+				aParams.attCb = (int)aGen.amount;
+				break;
+			case GEN_DELAY_VOL_ENV:
+				aParams.delayTc = amount;
 				break;
 			case GEN_ATTACK_VOL_ENV:
-				aParams.attackTc += amount;
+				aParams.attackTc = amount;
 				break;
 			case GEN_HOLD_VOL_ENV:
-				aParams.holdTc += amount;
+				aParams.holdTc = amount;
 				break;
 			case GEN_DECAY_VOL_ENV:
-				aParams.decayTc += amount;
+				aParams.decayTc = amount;
 				break;
 			case GEN_SUSTAIN_VOL_ENV:
-				aParams.sustainCb += (int)aGen.amount;
+				aParams.sustainCb = (int)aGen.amount;
 				break;
 			case GEN_RELEASE_VOL_ENV:
-				aParams.releaseTc += amount;
+				aParams.releaseTc = amount;
 				break;
 			case GEN_COARSE_TUNE:
-				aParams.coarse += amount;
+				aParams.coarse = amount;
 				break;
 			case GEN_FINE_TUNE:
-				aParams.fine += amount;
+				aParams.fine = amount;
 				break;
 			case GEN_SCALE_TUNING:
 				aParams.scaleTuning = (int)aGen.amount;
@@ -360,6 +371,9 @@ namespace SoLoud
 				break;
 			case GEN_INITIAL_ATTENUATION:
 				aParams.attCb += (int)aGen.amount;
+				break;
+			case GEN_DELAY_VOL_ENV:
+				aParams.delayTc += amount;
 				break;
 			case GEN_ATTACK_VOL_ENV:
 				aParams.attackTc += amount;
@@ -685,6 +699,7 @@ namespace SoLoud
 				z.attCb = params.attCb;
 				z.pan = params.pan;
 				z.sustainCb = params.sustainCb;
+				z.delayTc = params.delayTc;
 				z.attackTc = params.attackTc;
 				z.holdTc = params.holdTc;
 				z.decayTc = params.decayTc;
@@ -801,6 +816,7 @@ namespace SoLoud
 					zone.pan = (float)clampInt(izone.pan + params.pan, -500, 500) / 500.0f;
 					zone.sustain = centibelsToGain(izone.sustainCb + params.sustainCb);
 					if (zone.sustain > 1.0f) zone.sustain = 1.0f;
+					zone.delay = timecentsToSeconds(izone.delayTc + params.delayTc);
 					zone.attack = timecentsToSeconds(izone.attackTc + params.attackTc);
 					zone.hold = timecentsToSeconds(izone.holdTc + params.holdTc);
 					zone.decay = timecentsToSeconds(izone.decayTc + params.decayTc);

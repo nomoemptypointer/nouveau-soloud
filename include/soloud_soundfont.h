@@ -62,6 +62,7 @@ namespace SoLoud
 			float tuneCents;	// pitch correction + tuning generators
 			float gain;			// linear, from initial attenuation
 			float pan;			// -1..1
+			float delay;		// seconds, silence before the attack
 			float attack;		// seconds
 			float hold;
 			float decay;
