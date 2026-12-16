@@ -41,11 +41,12 @@ namespace SoLoud
 	{
 		// Ignore the new note (default).
 		VOICE_POLICY_SKIP = 0,
-		// Steal like umix's VoiceHandler: scan a few active voices round-robin
-		// (see setStealScanLimit, default 6). A released voice loses to any
-		// active voice, and among released voices the one with the lowest
-		// envelope * volume is cut first; among active voices the oldest is
-		// cut first.
+		// Steal like umix's VoiceHandler, tuned for dense black MIDI: scan a few
+		// active voices round-robin (see setStealScanLimit, default 6). A
+		// released voice loses to any active voice; among released voices the
+		// lowest envelope * volume goes first, and among active voices the
+		// lowest velocity * volume goes first (ties go to the oldest). The
+		// stolen voice fades out over a few milliseconds instead of cutting.
 		VOICE_POLICY_STEAL_OLDEST = 1,
 		// Cut the quietest voice.
 		VOICE_POLICY_STEAL_QUIETEST = 2
@@ -112,7 +113,8 @@ namespace SoLoud
 		enum
 		{
 			VOICE_ACTIVE = 1,
-			VOICE_HELD = 2
+			VOICE_HELD = 2,
+			VOICE_FADING = 4		// stolen; fades out quickly and does not count toward the limit
 		};
 
 		// Compact voice record (80 bytes on 64-bit targets): small fields are
@@ -165,6 +167,7 @@ namespace SoLoud
 		int allocateVoice(unsigned long long aSkipFromOrder);
 		int findVoiceToSteal();
 		unsigned long long voiceStealScore(const Voice &aVoice) const;
+		void fadeVoiceOutLocked(int aIndex);
 		int resolvePreset(unsigned char aChannel);
 		void updateVoiceStepLocked(Voice &aVoice);
 

@@ -34,6 +34,9 @@ namespace SoLoud
 	// curve, so the per-sample factor is exp(-ENV_DECAY_NEPERS / (time * rate)).
 	static const double ENV_DECAY_NEPERS = 11.512925465;
 
+	// A stolen voice fades out over this many seconds instead of cutting hard,
+	static const double STEAL_FADE_SECONDS = 0.005;
+
 	static float midiClamp(float aValue, float aMin, float aMax)
 	{
 		if (aValue < aMin) return aMin;
@@ -92,28 +95,33 @@ namespace SoLoud
 		mFreeSlots.push_back(aIndex);
 	}
 
+	void MidiSynthInstance::fadeVoiceOutLocked(int aIndex)
+	{
+		Voice &v = mVoices[aIndex];
+		v.flags = (unsigned char)((v.flags & ~VOICE_HELD) | VOICE_FADING);
+		v.stage = (unsigned char)STAGE_RELEASE;
+		float samplerate = mSamplerate > 0 ? mSamplerate : 48000.0f;
+		v.releaseMul = (float)exp(-ENV_DECAY_NEPERS / (STEAL_FADE_SECONDS * (double)samplerate));
+	}
+
 	int MidiSynthInstance::allocateVoice(unsigned long long aSkipFromOrder)
 	{
 		int index = -1;
-		if ((int)mActive.size() < mVoiceLimit)
+		int activeCount = (int)mActive.size();
+		if (activeCount >= mVoiceLimit)
 		{
-			if (!mFreeSlots.empty())
+			// Fading (stolen) voices stay in mActive for a few milliseconds but
+			// do not count against the limit.
+			int sounding = 0;
+			for (int i = 0; i < activeCount; i++)
 			{
-				index = mFreeSlots.back();
-				mFreeSlots.pop_back();
+				if ((mVoices[mActive[i]].flags & VOICE_FADING) == 0)
+					sounding++;
 			}
-			else
-			{
-				// Grow the pool on demand, so a high voice limit costs only the
-				// memory that sounding voices actually use.
-				index = (int)mVoices.size();
-				Voice empty;
-				memset(&empty, 0, sizeof(Voice));
-				empty.activePos = -1;
-				mVoices.push_back(empty);
-			}
+			activeCount = sounding;
 		}
-		else
+
+		if (activeCount >= mVoiceLimit)
 		{
 			// At the limit: honor the voice policy. The policy chooses among
 			// sounding voices across every channel.
@@ -127,12 +135,13 @@ namespace SoLoud
 			}
 			else
 			{
-				victimSlot = mActive.empty() ? -1 : mActive[0];
 				float lowest = 1.0e9f;
 				bool found = false;
 				for (size_t i = 0; i < mActive.size(); i++)
 				{
 					const Voice &v = mVoices[mActive[i]];
+					if (v.flags & VOICE_FADING)
+						continue;
 					// Never steal a voice this note-on just started: a fresh
 					// voice is the quietest thing around and would cut its own
 					// layer.
@@ -150,10 +159,25 @@ namespace SoLoud
 			if (victimSlot < 0)
 				return -1;
 
-			// The stolen voice is cut immediately; its slot is reused below.
-			deactivateVoiceLocked(victimSlot);
+			// Fade the stolen voice out briefly; it keeps its slot until the
+			// fade ends, so the new voice takes a free or fresh slot.
+			fadeVoiceOutLocked(victimSlot);
+		}
+
+		if (!mFreeSlots.empty())
+		{
+			index = mFreeSlots.back();
 			mFreeSlots.pop_back();
-			index = victimSlot;
+		}
+		else
+		{
+			// Grow the pool on demand, so a high voice limit costs only the
+			// memory that sounding voices actually use.
+			index = (int)mVoices.size();
+			Voice empty;
+			memset(&empty, 0, sizeof(Voice));
+			empty.activePos = -1;
+			mVoices.push_back(empty);
 		}
 
 		Voice &v = mVoices[index];
@@ -164,20 +188,19 @@ namespace SoLoud
 		return index;
 	}
 
-	// Steal score copied from umix's VoiceHandler.GetVoiceStealScore:
-	//  - inactive voices: age
+	// Steal score based on umix's VoiceHandler.GetVoiceStealScore, tuned for
+	//  - inactive or fading voices: never chosen
 	//  - released voices: 2^32 + (envelope * volume Q15 << 16) + age
-	//  - active voices:   2^48 + age
-	// The lowest score is stolen. The scan below only looks at
-	// mStealScanLimit voices per steal, starting where the last scan ended,
-	// so one fresh chord does not wipe out the same oldest voices every time.
+	//  - active voices:   2^48 + (velocity * volume Q15 << 16) + age
+	// The lowest score is stolen, so released and quiet notes go before loud
+	// held notes, even when the loud notes are old. The scan below only looks
+	// at mStealScanLimit voices per steal, starting where the last scan ended.
 	unsigned long long MidiSynthInstance::voiceStealScore(const Voice &aVoice) const
 	{
-		unsigned int age = (unsigned int)aVoice.startOrder;
-		if ((aVoice.flags & VOICE_ACTIVE) == 0)
-			return (unsigned long long)age;
+		if ((aVoice.flags & VOICE_ACTIVE) == 0 || (aVoice.flags & VOICE_FADING))
+			return ~0ULL;
 
-		int effectiveGainQ15 = (int)(midiClamp(aVoice.env, 0.0f, 1.0f) * 32767.0f + 0.5f);
+		unsigned int age = (unsigned int)aVoice.startOrder;
 		float volume = velocityToGain(aVoice.velocity) * (aVoice.zone ? aVoice.zone->gain : 1.0f);
 		if (aVoice.channel < CHANNEL_COUNT)
 		{
@@ -185,50 +208,52 @@ namespace SoLoud
 			volume *= (ch.volume / 127.0f) * (ch.expression / 127.0f);
 		}
 		int effectiveVolumeQ15 = (int)(midiClamp(volume, 0.0f, 1.0f) * 32767.0f + 0.5f);
-		unsigned long long loudness = (unsigned long long)(((long long)effectiveGainQ15 * effectiveVolumeQ15) >> 15);
 
 		if (aVoice.stage == (unsigned char)STAGE_RELEASE)
+		{
+			int effectiveGainQ15 = (int)(midiClamp(aVoice.env, 0.0f, 1.0f) * 32767.0f + 0.5f);
+			unsigned long long loudness = (unsigned long long)(((long long)effectiveGainQ15 * effectiveVolumeQ15) >> 15);
 			return (1ULL << 32) + (loudness << 16) + (unsigned long long)age;
-		return (1ULL << 48) + (unsigned long long)age;
+		}
+		return (1ULL << 48) + ((unsigned long long)effectiveVolumeQ15 << 16) + (unsigned long long)age;
 	}
 
 	int MidiSynthInstance::findVoiceToSteal()
 	{
-		if (mActive.empty())
-			return -1;
-
 		int activeCount = (int)mActive.size();
-		int scanCount = activeCount < mStealScanLimit ? activeCount : mStealScanLimit;
-		if (scanCount < 1)
-			scanCount = 1;
+		if (activeCount == 0)
+			return -1;
 
 		int activeIndex = mNextStealSearchIndex;
 		if (activeIndex < 0 || activeIndex >= activeCount)
 			activeIndex = 0;
 
-		int bestActiveSlot = activeIndex;
-		unsigned long long bestScore = voiceStealScore(mVoices[mActive[activeIndex]]);
-
-		activeIndex++;
-		if (activeIndex == activeCount)
-			activeIndex = 0;
-
-		for (int checked = 1; checked < scanCount; checked++)
+		int bestVoice = -1;
+		unsigned long long bestScore = ~0ULL;
+		int scanned = 0;
+		int steps = 0;
+		while (steps < activeCount && scanned < mStealScanLimit)
 		{
 			int voiceIndex = mActive[activeIndex];
-			unsigned long long score = voiceStealScore(mVoices[voiceIndex]);
-			if (score < bestScore)
-			{
-				bestScore = score;
-				bestActiveSlot = activeIndex;
-			}
+			steps++;
 			activeIndex++;
 			if (activeIndex == activeCount)
 				activeIndex = 0;
+
+			const Voice &v = mVoices[voiceIndex];
+			if (v.flags & VOICE_FADING)
+				continue;
+			unsigned long long score = voiceStealScore(v);
+			if (bestVoice < 0 || score < bestScore)
+			{
+				bestScore = score;
+				bestVoice = voiceIndex;
+			}
+			scanned++;
 		}
 
 		mNextStealSearchIndex = activeIndex;
-		return mActive[bestActiveSlot];
+		return bestVoice;
 	}
 
 	void MidiSynthInstance::updateVoiceStepLocked(Voice &aVoice)
@@ -254,7 +279,8 @@ namespace SoLoud
 		for (size_t i = 0; i < mActive.size(); i++)
 		{
 			Voice &v = mVoices[mActive[i]];
-			updateVoiceStepLocked(v);
+			if ((v.flags & VOICE_FADING) == 0)
+				updateVoiceStepLocked(v);
 		}
 	}
 
@@ -334,7 +360,7 @@ namespace SoLoud
 		for (size_t i = 0; i < mActive.size(); i++)
 		{
 			Voice &v = mVoices[mActive[i]];
-			if (v.channel != aChannel)
+			if (v.channel != aChannel || (v.flags & VOICE_FADING))
 				continue;
 
 			float pan = midiClamp(channelPan + (v.zone ? v.zone->pan : 0.0f), -1.0f, 1.0f);
@@ -445,7 +471,7 @@ namespace SoLoud
 	void MidiSynthInstance::releaseVoice(int aIndex)
 	{
 		Voice &v = mVoices[aIndex];
-		if ((v.flags & VOICE_ACTIVE) == 0)
+		if ((v.flags & VOICE_ACTIVE) == 0 || (v.flags & VOICE_FADING))
 			return;
 		v.stage = (unsigned char)STAGE_RELEASE;
 		v.flags &= (unsigned char)~VOICE_HELD;
@@ -470,7 +496,7 @@ namespace SoLoud
 		{
 			int index = mActive[ai];
 			Voice &v = mVoices[index];
-			if (v.channel != aChannel || v.note != aNote)
+			if (v.channel != aChannel || v.note != aNote || (v.flags & VOICE_FADING))
 			{
 				ai++;
 				continue;
@@ -496,7 +522,7 @@ namespace SoLoud
 		{
 			int index = mActive[ai];
 			Voice &v = mVoices[index];
-			if (!((v.flags & VOICE_HELD) && v.channel == aChannel))
+			if (!((v.flags & VOICE_HELD) && v.channel == aChannel) || (v.flags & VOICE_FADING))
 			{
 				ai++;
 				continue;
@@ -563,7 +589,7 @@ namespace SoLoud
 			{
 				int index = mActive[ai];
 				Voice &v = mVoices[index];
-				if (v.channel != aChannel)
+				if (v.channel != aChannel || (v.flags & VOICE_FADING))
 				{
 					ai++;
 					continue;
@@ -637,7 +663,7 @@ namespace SoLoud
 		for (size_t i = 0; i < mActive.size(); i++)
 		{
 			Voice &v = mVoices[mActive[i]];
-			if (v.channel == aChannel)
+			if (v.channel == aChannel && (v.flags & VOICE_FADING) == 0)
 				updateVoiceStepLocked(v);
 		}
 	}
@@ -654,6 +680,11 @@ namespace SoLoud
 		{
 			int index = mActive[ai];
 			Voice &v = mVoices[index];
+			if (v.flags & VOICE_FADING)
+			{
+				ai++;
+				continue;
+			}
 			bool stays = releaseKeepsVoice(v);
 			releaseVoice(index);
 			if (stays)
