@@ -39,6 +39,12 @@ namespace SoLoud
 			mResampler = aResampler;
 	}
 
+	void Soloud::setMixer(int aMixer)
+	{
+		if (aMixer == MIXER_FLOAT || aMixer == MIXER_INT || aMixer == MIXER_INT32)
+			mMixer = aMixer;
+	}
+
 	void Soloud::setGlobalVolume(float aVolume)
 	{
 		mGlobalVolumeFader.mActive = 0;

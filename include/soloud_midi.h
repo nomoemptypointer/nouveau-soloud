@@ -52,13 +52,7 @@ namespace SoLoud
 		VOICE_POLICY_STEAL_QUIETEST = 2
 	};
 
-	// Mixer used by MidiSynthInstance::getAudio.
-			enum MIXER_MODE
-		{
-			MIXER_FLOAT = 0,
-			MIXER_INT = 1,
-			MIXER_INT32 = 2
-		};
+	
 
 	// Polyphonic MIDI synthesizer audio source.
 	//
@@ -220,7 +214,7 @@ namespace SoLoud
 		// become 1.
 		void setStealScanLimit(int aLimit);
 		int getStealScanLimit();
-		// Mixer used by getAudio: MIXER_FLOAT (default) or MIXER_INT.
+		// Mixer used by getAudio: MIXER_FLOAT (default), MIXER_INT, or MIXER_INT32.
 		void setMixer(int aMixer);
 		int getMixer();
 		// Override the SoundFont ADSR. Pass a negative value to keep the

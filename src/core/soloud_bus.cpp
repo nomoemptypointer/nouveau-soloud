@@ -54,7 +54,7 @@ namespace SoLoud
 		
 		Soloud *s = mParent->mSoloud;
 		
-		s->mixBus_internal(aBuffer, aSamplesToRead, aBufferSize, mScratch.mData, handle, mSamplerate, mChannels, mParent->mResampler);
+		s->mixBus_internal_select(aBuffer, aSamplesToRead, aBufferSize, mScratch.mData, handle, mSamplerate, mChannels, mParent->mResampler);
 
 		int i;
 		if (mParent->mFlags & AudioSource::VISUALIZATION_DATA)

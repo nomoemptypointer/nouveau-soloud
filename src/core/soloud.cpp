@@ -105,6 +105,7 @@ namespace SoLoud
 		_controlfp(u, _MCW_EM);
 #endif
 		mResampler = SOLOUD_DEFAULT_RESAMPLER;
+		mMixer = MIXER_FLOAT;
 		mInsideAudioThreadMutex = false;
 		mScratchSize = 0;
 		mSamplerate = 0;
@@ -1055,7 +1056,7 @@ namespace SoLoud
 		if (mActiveVoiceDirty)
 			calcActiveVoices_internal();
 	
-		mixBus_internal(mOutputScratch.mData, aSamples, aStride, mScratch.mData, 0, (float)mSamplerate, mChannels, mResampler);
+		mixBus_internal_select(mOutputScratch.mData, aSamples, aStride, mScratch.mData, 0, (float)mSamplerate, mChannels, mResampler);
 
 		for (i = 0; i < FILTERS_PER_STREAM; i++)
 		{

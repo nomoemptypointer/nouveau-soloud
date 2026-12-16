@@ -340,4 +340,20 @@ namespace SoLoud
 		}
 	}
 
+	void Soloud::mixBus_internal_select(float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize, float *aScratch, unsigned int aBus, float aSamplerate, unsigned int aChannels, unsigned int aResampler)
+	{
+		switch (mMixer)
+		{
+		case MIXER_INT:
+			mixBus_internal_int(aBuffer, aSamplesToRead, aBufferSize, aScratch, aBus, aSamplerate, aChannels, aResampler);
+			break;
+		case MIXER_INT32:
+			mixBus_internal_int32(aBuffer, aSamplesToRead, aBufferSize, aScratch, aBus, aSamplerate, aChannels, aResampler);
+			break;
+		default:
+			mixBus_internal(aBuffer, aSamplesToRead, aBufferSize, aScratch, aBus, aSamplerate, aChannels, aResampler);
+			break;
+		}
+	}
+
 }

@@ -113,6 +113,14 @@ namespace SoLoud
 
 namespace SoLoud
 {
+	// Voice/bus mixer used by Soloud and MidiSynth.
+	enum MIXER_MODE
+	{
+		MIXER_FLOAT = 0,
+		MIXER_INT = 1,
+		MIXER_INT32 = 2
+	};
+
 	// Class that handles aligned allocations to support vectorized operations
 	class AlignedFloatBuffer
 	{
@@ -318,6 +326,10 @@ namespace SoLoud
 		float getPostClipScaler() const;
 		// Get the current main resampler
 		unsigned int getMainResampler() const;
+		// Set the bus mixer. See MIXER_MODE. Default is MIXER_FLOAT.
+		void setMixer(int aMixer);
+		// Get the current bus mixer.
+		int getMixer() const;
 		// Get current global volume
 		float getGlobalVolume() const;
 		// Get current maximum active voice setting
@@ -477,6 +489,8 @@ namespace SoLoud
 		// 32-bit fixed-point (int) mixer: same as above but accumulates in a
 		// 32-bit int with saturation, so it can exceed 1.0 up to int32 range.
 		void mixBus_internal_int32(float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize, float *aScratch, unsigned int aBus, float aSamplerate, unsigned int aChannels, unsigned int aResampler);
+		// Dispatch to the mixer selected by mMixer.
+		void mixBus_internal_select(float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize, float *aScratch, unsigned int aBus, float aSamplerate, unsigned int aChannels, unsigned int aResampler);
 		// Find a free voice, stopping the oldest if no free voice is found.
 		int findFreeVoice_internal();
 		// Converts handle to voice, if the handle is valid. Returns -1 if not.
@@ -531,6 +545,8 @@ namespace SoLoud
 		AudioSourceInstance *mVoice[VOICE_COUNT];
 		// Resampler for the main bus
 		unsigned int mResampler;
+		// Mixer selected for bus mixing; see MIXER_MODE.
+		int mMixer;
 		// Output sample rate (not float)
 		unsigned int mSamplerate;
 		// Output channel count

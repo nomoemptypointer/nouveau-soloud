@@ -43,6 +43,11 @@ namespace SoLoud
 		return mResampler;
 	}
 
+	int Soloud::getMixer() const
+	{
+		return mMixer;
+	}
+
 	float Soloud::getGlobalVolume() const
 	{
 		return mGlobalVolume;

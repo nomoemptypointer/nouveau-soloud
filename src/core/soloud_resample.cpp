@@ -23,6 +23,7 @@ freely, subject to the following restrictions:
 */
 
 #include <math.h>
+#include <string.h>
 #include "soloud.h"
 #include "soloud_internal.h"
 
@@ -43,6 +44,36 @@ namespace SoLoud
 			);
 	}
 
+	// Exact 1.0 step: linear and Catmull-Rom both return the previous sample.
+	static bool copy_noop_shifted(float* aSrc, float* aSrc1, float* aDst, int aSrcOffset, int aDstSampleCount)
+	{
+		int p0 = aSrcOffset >> FIXPOINT_FRAC_BITS;
+		if (aDstSampleCount <= 0 || p0 < 0 || p0 + aDstSampleCount - 1 >= SAMPLE_GRANULARITY)
+			return false;
+
+		if (p0 == 0)
+		{
+			aDst[0] = aSrc1[SAMPLE_GRANULARITY - 1];
+			if (aDstSampleCount > 1)
+				memcpy(aDst + 1, aSrc, (aDstSampleCount - 1) * sizeof(float));
+		}
+		else
+		{
+			memcpy(aDst, aSrc + p0 - 1, aDstSampleCount * sizeof(float));
+		}
+		return true;
+	}
+
+	// Exact 1.0 step: point resampling is a direct copy.
+	static bool copy_noop_direct(float* aSrc, float* aDst, int aSrcOffset, int aDstSampleCount)
+	{
+		int p0 = aSrcOffset >> FIXPOINT_FRAC_BITS;
+		if (aDstSampleCount <= 0 || p0 < 0 || p0 + aDstSampleCount > SAMPLE_GRANULARITY)
+			return false;
+		memcpy(aDst, aSrc + p0, aDstSampleCount * sizeof(float));
+		return true;
+	}
+
 	void resample_catmullrom(float* aSrc,
 		float* aSrc1,
 		float* aDst,
@@ -53,26 +84,8 @@ namespace SoLoud
 		int i;
 		int pos = aSrcOffset;
 
-		// Fast path: exact 1.0 step. Catmull-Rom at t=0 also returns the
-		// previous sample, so reuse the linear fast path.
-		if (aStepFixed == FIXPOINT_FRAC_MUL)
-		{
-			int p0 = aSrcOffset >> FIXPOINT_FRAC_BITS;
-			if (aDstSampleCount > 0 && p0 >= 0 && p0 + aDstSampleCount - 1 < SAMPLE_GRANULARITY)
-			{
-				if (p0 == 0)
-				{
-					aDst[0] = aSrc1[SAMPLE_GRANULARITY - 1];
-					if (aDstSampleCount > 1)
-						memcpy(aDst + 1, aSrc, (aDstSampleCount - 1) * sizeof(float));
-				}
-				else
-				{
-					memcpy(aDst, aSrc + p0 - 1, aDstSampleCount * sizeof(float));
-				}
-				return;
-			}
-		}
+		if (aStepFixed == FIXPOINT_FRAC_MUL && copy_noop_shifted(aSrc, aSrc1, aDst, aSrcOffset, aDstSampleCount))
+			return;
 
 		for (i = 0; i < aDstSampleCount; i++, pos += aStepFixed)
 		{
@@ -121,30 +134,11 @@ namespace SoLoud
 		int aDstSampleCount,
 		int aStepFixed)
 	{
-				int i;
+		int i;
 		int pos = aSrcOffset;
 
-		// Fast path: no resampling is needed when the step is exactly 1.0.
-		// Linear interpolation then reduces to a one-sample-delayed copy, so
-		// handle it directly instead of looping.
-		if (aStepFixed == FIXPOINT_FRAC_MUL)
-		{
-			int p0 = aSrcOffset >> FIXPOINT_FRAC_BITS;
-			if (aDstSampleCount > 0 && p0 >= 0 && p0 + aDstSampleCount - 1 < SAMPLE_GRANULARITY)
-			{
-				if (p0 == 0)
-				{
-					aDst[0] = aSrc1[SAMPLE_GRANULARITY - 1];
-					if (aDstSampleCount > 1)
-						memcpy(aDst + 1, aSrc, (aDstSampleCount - 1) * sizeof(float));
-				}
-				else
-				{
-					memcpy(aDst, aSrc + p0 - 1, aDstSampleCount * sizeof(float));
-				}
-				return;
-			}
-		}
+		if (aStepFixed == FIXPOINT_FRAC_MUL && copy_noop_shifted(aSrc, aSrc1, aDst, aSrcOffset, aDstSampleCount))
+			return;
 
 		for (i = 0; i < aDstSampleCount; i++, pos += aStepFixed)
 		{
@@ -178,16 +172,8 @@ namespace SoLoud
 		int i;
 		int pos = aSrcOffset;
 
-		// Fast path: exact 1.0 step is a direct copy.
-		if (aStepFixed == FIXPOINT_FRAC_MUL)
-		{
-			int p0 = aSrcOffset >> FIXPOINT_FRAC_BITS;
-			if (aDstSampleCount > 0 && p0 >= 0 && p0 + aDstSampleCount <= SAMPLE_GRANULARITY)
-			{
-				memcpy(aDst, aSrc + p0, aDstSampleCount * sizeof(float));
-				return;
-			}
-		}
+		if (aStepFixed == FIXPOINT_FRAC_MUL && copy_noop_direct(aSrc, aDst, aSrcOffset, aDstSampleCount))
+			return;
 
 		for (i = 0; i < aDstSampleCount; i++, pos += aStepFixed)
 		{
