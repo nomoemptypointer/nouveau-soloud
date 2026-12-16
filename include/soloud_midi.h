@@ -53,11 +53,12 @@ namespace SoLoud
 	};
 
 	// Mixer used by MidiSynthInstance::getAudio.
-	enum MIXER_MODE
-	{
-		MIXER_FLOAT = 0,
-		MIXER_INT = 1
-	};
+			enum MIXER_MODE
+		{
+			MIXER_FLOAT = 0,
+			MIXER_INT = 1,
+			MIXER_INT32 = 2
+		};
 
 	// Polyphonic MIDI synthesizer audio source.
 	//
@@ -180,6 +181,7 @@ namespace SoLoud
 		bool advanceVoiceLocked(int aIndex, const short *aSamples, int &aSampleA, int &aSampleB, unsigned int &aFracQ16);
 		void mixVoicesFloatLocked(float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize, const short *aSamples);
 		void mixVoicesIntLocked(float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize, const short *aSamples);
+		void mixVoicesInt32Locked(float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize, const short *aSamples);
 
 		MidiSynth *mParent;
 		// Voices are allocated on demand, up to mVoiceLimit sounding at once

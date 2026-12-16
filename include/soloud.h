@@ -474,6 +474,9 @@ namespace SoLoud
 		// int64 with 15 fractional bits and is not clamped at 1.0, so it can
 		// exceed 1.0 like the float mixer. Sources are still float for now.
 		void mixBus_internal_int(float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize, float *aScratch, unsigned int aBus, float aSamplerate, unsigned int aChannels, unsigned int aResampler);
+		// 32-bit fixed-point (int) mixer: same as above but accumulates in a
+		// 32-bit int with saturation, so it can exceed 1.0 up to int32 range.
+		void mixBus_internal_int32(float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize, float *aScratch, unsigned int aBus, float aSamplerate, unsigned int aChannels, unsigned int aResampler);
 		// Find a free voice, stopping the oldest if no free voice is found.
 		int findFreeVoice_internal();
 		// Converts handle to voice, if the handle is valid. Returns -1 if not.

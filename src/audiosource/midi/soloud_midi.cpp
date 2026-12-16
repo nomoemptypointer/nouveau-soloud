@@ -799,6 +799,8 @@ namespace SoLoud
 
 		if (mMixer == MIXER_INT)
 			mixVoicesIntLocked(aBuffer, aSamplesToRead, aBufferSize, samples);
+		else if (mMixer == MIXER_INT32)
+			mixVoicesInt32Locked(aBuffer, aSamplesToRead, aBufferSize, samples);
 		else
 			mixVoicesFloatLocked(aBuffer, aSamplesToRead, aBufferSize, samples);
 

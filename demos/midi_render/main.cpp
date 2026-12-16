@@ -123,7 +123,7 @@ namespace
 		fprintf(aOut, "  --policy <mode>       Full voice policy: skip, oldest, quietest (default oldest)\n");
 		fprintf(aOut, "  --voices <n>          Voice limit shared by all channels, 1-10000000 (default 1000000)\n");
 		fprintf(aOut, "  --steal-scan <n>      Voices checked per steal for oldest, 1-1000000 (default 6)\n");
-		fprintf(aOut, "  --mixer <mode>        Voice mixer: float (default) or int (int64 Q15, no clamp at 1.0)\n");
+		fprintf(aOut, "  --mixer <mode>        Voice mixer: float (default), int (int64 Q15), or int32 (int32 Q15, saturated)\n");
 		fprintf(aOut, "  --attack <s>          Override SoundFont attack, 0-60 s (default: SoundFont)\n");
 		fprintf(aOut, "  --decay <s>           Override SoundFont decay, 0-60 s, exponential (default: SoundFont)\n");
 		fprintf(aOut, "  --sustain <level>     Override SoundFont sustain level, 0-1 (default: SoundFont)\n");
@@ -484,9 +484,11 @@ namespace
 						aOptions.mixer = SoLoud::MIXER_FLOAT;
 					else if (equalsIgnoreCase(value, "int"))
 						aOptions.mixer = SoLoud::MIXER_INT;
+					else if (equalsIgnoreCase(value, "int32"))
+						aOptions.mixer = SoLoud::MIXER_INT32;
 					else
 					{
-						aError = "--mixer must be float or int";
+						aError = "--mixer must be float, int, or int32";
 						return -1;
 					}
 				}

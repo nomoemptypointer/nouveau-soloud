@@ -54,6 +54,7 @@ set (CORE_SOURCES
 	${CORE_PATH}/soloud_clip.cpp
 	${CORE_PATH}/soloud_mix.cpp
 	${CORE_PATH}/soloud_mix_int.cpp
+	${CORE_PATH}/soloud_mix_int32.cpp
 	${CORE_PATH}/soloud_pan.cpp
 	${CORE_PATH}/soloud_resample.cpp
 	${CORE_PATH}/soloud_audiosource.cpp
@@ -97,6 +98,7 @@ set (AUDIOSOURCES_SOURCES
 	${AUDIOSOURCES_PATH}/midi/soloud_midi_mix.cpp
 	${AUDIOSOURCES_PATH}/midi/soloud_midi_mix_float.cpp
 	${AUDIOSOURCES_PATH}/midi/soloud_midi_mix_int.cpp
+	${AUDIOSOURCES_PATH}/midi/soloud_midi_mix_int32.cpp
 
 	# monotone
 	${AUDIOSOURCES_PATH}/monotone/soloud_monotone.cpp
