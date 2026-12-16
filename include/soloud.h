@@ -203,7 +203,9 @@ namespace SoLoud
 			CLIP_ROUNDOFF = 1,
 			ENABLE_VISUALIZATION = 2,
 			LEFT_HANDED_3D = 4,
-			NO_FPU_REGISTER_CHANGE = 8
+			NO_FPU_REGISTER_CHANGE = 8,
+			// Do not clip the final mix; samples may go outside -1..1
+			NO_CLIPPING = 16
 		};
 
 		enum WAVEFORM

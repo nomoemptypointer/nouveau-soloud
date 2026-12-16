@@ -776,7 +776,34 @@ namespace SoLoud
 		unsigned int samplequads = (aSamples + 3) / 4; // rounded up
 
 		// Clip
-		if (mFlags & CLIP_ROUNDOFF)
+		if (mFlags & NO_CLIPPING)
+		{
+			__m128 postscale = _mm_load_ps1(&mPostClipScaler);
+			TinyAlignedFloatBuffer volumes;
+			volumes.mData[0] = v;
+			volumes.mData[1] = v + vd;
+			volumes.mData[2] = v + vd + vd;
+			volumes.mData[3] = v + vd + vd + vd;
+			vd *= 4;
+			__m128 vdelta = _mm_load_ps1(&vd);
+			c = 0;
+			d = 0;
+			for (j = 0; j < mChannels; j++)
+			{
+				__m128 vol = _mm_load_ps(volumes.mData);
+				for (i = 0; i < samplequads; i++)
+				{
+					__m128 f = _mm_load_ps(&aBuffer.mData[c]);
+					c += 4;
+					f = _mm_mul_ps(f, vol);
+					vol = _mm_add_ps(vol, vdelta);
+					f = _mm_mul_ps(f, postscale);
+					_mm_store_ps(&aDestBuffer.mData[d], f);
+					d += 4;
+				}
+			}
+		}
+		else if (mFlags & CLIP_ROUNDOFF)
 		{
 			float nb = -1.65f;		__m128 negbound = _mm_load_ps1(&nb);
 			float pb = 1.65f;		__m128 posbound = _mm_load_ps1(&pb);
@@ -881,7 +908,28 @@ namespace SoLoud
 		unsigned int i, j, c, d;
 		unsigned int samplequads = (aSamples + 3) / 4; // rounded up
 		// Clip
-		if (mFlags & CLIP_ROUNDOFF)
+		if (mFlags & NO_CLIPPING)
+		{
+			c = 0;
+			d = 0;
+			for (j = 0; j < mChannels; j++)
+			{
+				v = aVolume0;
+				for (i = 0; i < samplequads; i++)
+				{
+					float f1 = aBuffer.mData[c] * v; c++; v += vd;
+					float f2 = aBuffer.mData[c] * v; c++; v += vd;
+					float f3 = aBuffer.mData[c] * v; c++; v += vd;
+					float f4 = aBuffer.mData[c] * v; c++; v += vd;
+
+					aDestBuffer.mData[d] = f1 * mPostClipScaler; d++;
+					aDestBuffer.mData[d] = f2 * mPostClipScaler; d++;
+					aDestBuffer.mData[d] = f3 * mPostClipScaler; d++;
+					aDestBuffer.mData[d] = f4 * mPostClipScaler; d++;
+				}
+			}
+		}
+		else if (mFlags & CLIP_ROUNDOFF)
 		{
 			c = 0;
 			d = 0;
