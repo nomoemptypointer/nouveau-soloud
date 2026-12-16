@@ -241,10 +241,23 @@ namespace SoLoud
 					for (; k + 4 <= aSamplesToRead; k += 4)
 					{
 						__m128 v = _mm_mul_ps(_mm_loadu_ps(src + k), scale);
-						__m128i iv = _mm_cvtps_epi32(v);
+						__m128i iv = _mm_cvttps_epi32(v);
 						__m128i cur = _mm_loadu_si128((const __m128i *)(dst + k));
 						__m128i sum = _mm_add_epi32(cur, iv);
-						_mm_storeu_si128((__m128i *)(dst + k), sum);
+						// Saturate signed 32-bit add to match the scalar path.
+						__m128i sign_cur = _mm_srai_epi32(cur, 31);
+						__m128i sign_iv = _mm_srai_epi32(iv, 31);
+						__m128i sign_sum = _mm_srai_epi32(sum, 31);
+						__m128i same_sign = _mm_cmpeq_epi32(sign_cur, sign_iv);
+						__m128i diff_sign = _mm_xor_si128(_mm_cmpeq_epi32(sign_cur, sign_sum), _mm_set1_epi32(-1));
+						__m128i overflow = _mm_and_si128(same_sign, diff_sign);
+						__m128i sat = _mm_or_si128(
+							_mm_and_si128(sign_cur, _mm_set1_epi32((int)0x80000000u)),
+							_mm_andnot_si128(sign_cur, _mm_set1_epi32(0x7fffffff)));
+						__m128i result = _mm_or_si128(
+							_mm_and_si128(overflow, sat),
+							_mm_andnot_si128(overflow, sum));
+						_mm_storeu_si128((__m128i *)(dst + k), result);
 					}
 #endif
 					for (; k < aSamplesToRead; k++)
