@@ -125,9 +125,9 @@ namespace SoLoud
 		if (fracQ16 > 65535)
 			fracQ16 = 65535;
 		const short *base = aSamples + z.sampleOffset;
-		aSampleA = base[(size_t)sampleIndex * z.stride];
-		aSampleB = (sampleIndex + 1 < z.sampleFrames) ?
-			base[(size_t)(sampleIndex + 1) * z.stride] : aSampleA;
+		const short *p = base + (size_t)sampleIndex * z.stride;
+		aSampleA = *p;
+		aSampleB = (sampleIndex + 1 < z.sampleFrames) ? *(p + z.stride) : aSampleA;
 		aFracQ16 = fracQ16;
 
 		v.pos += v.step;
