@@ -156,23 +156,6 @@ if (SOLOUD_BACKEND_NULL)
 	add_definitions(-DWITH_NULL)
 endif()
 
-if (SOLOUD_BACKEND_SDL2)
-	find_package (SDL2 REQUIRED)
-	include_directories (${SDL2_INCLUDE_DIR})
-	add_definitions (-DWITH_SDL2_STATIC)
-
-	set (BACKENDS_SOURCES
-		${BACKENDS_SOURCES}
-		${BACKENDS_PATH}/sdl2_static/soloud_sdl2_static.cpp
-	)
-
-	set (LINK_LIBRARIES
-		${LINK_LIBRARIES}
-		${SDL2_LIBRARY}
-	)
-
-endif()
-
 if (SOLOUD_BACKEND_ALSA)                     
     add_definitions (-DWITH_ALSA)                
                                            
