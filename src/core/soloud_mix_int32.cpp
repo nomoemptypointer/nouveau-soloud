@@ -47,13 +47,8 @@ namespace SoLoud
 		unsigned int i, j;
 		std::vector<int> acc(aSamplesToRead * aChannels, 0);
 		// Clear accumulation buffer
-		for (i = 0; i < aSamplesToRead; i++)
-		{
-			for (j = 0; j < aChannels; j++)
-			{
-				aBuffer[i + j * aBufferSize] = 0;
-			}
-		}
+		for (j = 0; j < aChannels; j++)
+			memset(aBuffer + j * aBufferSize, 0, sizeof(float) * aSamplesToRead);
 
 		// Accumulate sound sources		
 		for (i = 0; i < mActiveVoiceCount; i++)
