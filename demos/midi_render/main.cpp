@@ -40,6 +40,7 @@ freely, subject to the following restrictions:
 #include <errno.h>
 #include <stdint.h>
 #include <time.h>
+#include <chrono>
 
 #include <string>
 #include <vector>
@@ -1100,7 +1101,7 @@ namespace
 				fclose(mFile);
 		}
 
-		bool create(const std::string &aPath, unsigned int aRate, unsigned int aChannels, bool aFloat, std::string &aError)
+		bool create(const std::string &aPath, unsigned int aRate, unsigned int aChannels, bool aFloat, uint64_t aExpectedDataBytes, std::string &aError)
 		{
 			mFile = fopen(aPath.c_str(), "wb");
 			if (!mFile)
@@ -1113,15 +1114,29 @@ namespace
 			mDataBytes = 0;
 			mFloat = aFloat;
 
+			// Write the final sizes up front so a player can open the file
+			// while it is still being rendered. Data is flushed periodically.
 			unsigned char header[56];
 			size_t headerSize = 0;
-			buildHeader(header, headerSize, 0);
-			if (fwrite(header, 1, headerSize, mFile) != headerSize)
+			buildHeader(header, headerSize, aExpectedDataBytes);
+			if (fwrite(header, 1, headerSize, mFile) != headerSize || fflush(mFile) != 0)
 			{
 				fclose(mFile);
 				mFile = 0;
 				remove(aPath.c_str());
 				aError = "failed to write WAV header";
+				return false;
+			}
+			return true;
+		}
+
+		bool flush(std::string &aError)
+		{
+			if (!mFile)
+				return true;
+			if (fflush(mFile) != 0)
+			{
+				aError = "failed to flush WAV data";
 				return false;
 			}
 			return true;
@@ -1569,7 +1584,7 @@ namespace
 				aOptions.release >= 0.0 ? (float)aOptions.release : -1.0f);
 			soloud.play(synth, 1.0f, 0.0f, false);
 
-			if (!writer.create(aOptions.output, (unsigned int)aOptions.rate, (unsigned int)aOptions.channels, aOptions.formatFloat, error))
+			if (!writer.create(aOptions.output, (unsigned int)aOptions.rate, (unsigned int)aOptions.channels, aOptions.formatFloat, totalFrames * bytesPerFrame, error))
 			{
 				fprintf(stderr, "Error: %s\n", error.c_str());
 				failed = true;
@@ -1618,6 +1633,8 @@ namespace
 			fflush(stdout);
 
 			renderStart = clock();
+			auto renderWallStart = std::chrono::steady_clock::now();
+			double lastProgress = 0.0;
 			float mixBuffer[RENDER_BLOCK * 2];
 			size_t nextEvent = 0;
 			uint64_t framePosition = 0;
@@ -1643,6 +1660,24 @@ namespace
 					break;
 				}
 				framePosition += chunk;
+
+				auto now = std::chrono::steady_clock::now();
+				double elapsed = std::chrono::duration<double>(now - renderWallStart).count();
+				if (elapsed - lastProgress >= 1.0 || framePosition >= totalFrames)
+				{
+					double pct = totalFrames > 0 ? 100.0 * (double)framePosition / (double)totalFrames : 100.0;
+					double eta = framePosition > 0 ? elapsed * (double)(totalFrames - framePosition) / (double)framePosition : 0.0;
+					printf("Progress: %.1f%% (%llu/%llu frames), elapsed %.1f s, ETA %.1f s\n",
+						pct, (unsigned long long)framePosition, (unsigned long long)totalFrames, elapsed, eta);
+					fflush(stdout);
+					lastProgress = elapsed;
+					if (!writer.flush(error))
+					{
+						fprintf(stderr, "Error: %s\n", error.c_str());
+						failed = true;
+						break;
+					}
+				}
 			}
 
 			renderedFrames = framePosition;

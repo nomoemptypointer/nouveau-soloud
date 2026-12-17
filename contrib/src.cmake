@@ -95,7 +95,6 @@ set (AUDIOSOURCES_SOURCES
 
 	# midi
 	${AUDIOSOURCES_PATH}/midi/soloud_midi.cpp
-	${AUDIOSOURCES_PATH}/midi/soloud_midi_mix.cpp
 	${AUDIOSOURCES_PATH}/midi/soloud_midi_mix_float.cpp
 	${AUDIOSOURCES_PATH}/midi/soloud_midi_mix_int.cpp
 	${AUDIOSOURCES_PATH}/midi/soloud_midi_mix_int32.cpp

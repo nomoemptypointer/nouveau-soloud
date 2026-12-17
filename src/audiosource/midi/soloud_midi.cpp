@@ -380,6 +380,8 @@ namespace SoLoud
 			float voiceGain = velocityToGain(v.velocity) * gain * (v.zone ? v.zone->gain : 1.0f);
 			v.leftGain = (float)sqrt((1.0f - pan) * 0.5f) * voiceGain;
 			v.rightGain = (float)sqrt((1.0f + pan) * 0.5f) * voiceGain;
+			v.leftGainQ15 = midiToQ15(v.leftGain);
+			v.rightGainQ15 = midiToQ15(v.rightGain);
 		}
 	}
 
@@ -470,6 +472,8 @@ namespace SoLoud
 			float gain = velocityGain * channelGain * z.gain;
 			v.leftGain = (float)sqrt((1.0f - pan) * 0.5f) * gain;
 			v.rightGain = (float)sqrt((1.0f + pan) * 0.5f) * gain;
+			v.leftGainQ15 = midiToQ15(v.leftGain);
+			v.rightGainQ15 = midiToQ15(v.rightGain);
 		}
 	}
 

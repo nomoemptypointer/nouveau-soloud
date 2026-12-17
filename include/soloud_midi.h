@@ -54,6 +54,12 @@ namespace SoLoud
 
 	
 
+	inline int midiToQ15(float aValue)
+	{
+		float scaled = aValue * 32768.0f;
+		return (int)(scaled >= 0.0f ? scaled + 0.5f : scaled - 0.5f);
+	}
+
 	// Polyphonic MIDI synthesizer audio source.
 	//
 	// It renders the zones of a SoundFont (see soloud_soundfont.h) and takes
@@ -136,6 +142,8 @@ namespace SoLoud
 			float sustainLevel;
 			float leftGain;
 			float rightGain;
+			int leftGainQ15;
+			int rightGainQ15;
 			int activePos;				// index in mActive while active
 			unsigned char channel;		// 0..15
 			unsigned char note;			// 0..127
@@ -172,7 +180,110 @@ namespace SoLoud
 		void fadeVoiceOutLocked(int aIndex);
 		int resolvePreset(unsigned char aChannel);
 		void updateVoiceStepLocked(Voice &aVoice);
-		bool advanceVoiceLocked(int aIndex, const short *aSamples, int &aSampleA, int &aSampleB, unsigned int &aFracQ16);
+		bool advanceVoiceLocked(int aIndex, const short *aSamples, int &aSampleA, int &aSampleB, unsigned int &aFracQ16)
+		{
+			Voice &v = mVoices[aIndex];
+			if (v.zone == 0)
+			{
+				deactivateVoiceLocked(aIndex);
+				return false;
+			}
+
+			switch (v.stage)
+			{
+			case STAGE_DELAY:
+				v.delayRemaining -= 1.0;
+				if (v.delayRemaining <= 0.0)
+				{
+					v.stage = STAGE_ATTACK;
+					v.env = 0.0f;
+				}
+				break;
+			case STAGE_ATTACK:
+				v.env += v.attackInc;
+				if (v.env >= 1.0f)
+				{
+					v.env = 1.0f;
+					if (v.holdRemaining > 0.0)
+						v.stage = STAGE_HOLD;
+					else if (v.decayMul > 0.0f && v.sustainLevel < 1.0f)
+						v.stage = STAGE_DECAY;
+					else
+					{
+						v.stage = STAGE_SUSTAIN;
+						v.env = v.sustainLevel;
+					}
+				}
+				break;
+			case STAGE_HOLD:
+				v.holdRemaining -= 1.0;
+				if (v.holdRemaining <= 0.0)
+				{
+					if (v.decayMul > 0.0f && v.sustainLevel < 1.0f)
+						v.stage = STAGE_DECAY;
+					else
+					{
+						v.stage = STAGE_SUSTAIN;
+						v.env = v.sustainLevel;
+					}
+				}
+				break;
+			case STAGE_DECAY:
+				v.env *= v.decayMul;
+				if (v.env <= v.sustainLevel || v.env <= 1.0e-6f)
+				{
+					v.env = v.sustainLevel;
+					v.stage = STAGE_SUSTAIN;
+				}
+				break;
+			case STAGE_SUSTAIN:
+				v.env = v.sustainLevel;
+				break;
+			case STAGE_RELEASE:
+				v.env *= v.releaseMul;
+				if (v.env <= 1.0e-5f)
+				{
+					v.env = 0.0f;
+					deactivateVoiceLocked(aIndex);
+					return false;
+				}
+				break;
+			default:
+				deactivateVoiceLocked(aIndex);
+				return false;
+			}
+
+			const SoundFont::Zone &z = *v.zone;
+			bool looping = z.loopMode == 1 || (z.loopMode == 3 && v.stage != STAGE_RELEASE);
+			if (looping)
+			{
+				double loopLength = (double)(z.loopEnd - z.loopStart);
+				if (loopLength > 0.0)
+				{
+					while (v.pos >= z.loopEnd)
+						v.pos -= loopLength;
+				}
+			}
+
+			if (v.pos >= (double)z.sampleFrames || v.pos < 0.0)
+			{
+				deactivateVoiceLocked(aIndex);
+				return false;
+			}
+
+			int sampleIndex = (int)v.pos;
+			unsigned int fracQ16 = (unsigned int)((v.pos - (double)sampleIndex) * 65536.0 + 0.5);
+			if (fracQ16 > 65535)
+				fracQ16 = 65535;
+			const short *base = aSamples + z.sampleOffset;
+			const short *p = base + (size_t)sampleIndex * z.stride;
+			aSampleA = *p;
+			aSampleB = (sampleIndex + 1 < z.sampleFrames) ? *(p + z.stride) : aSampleA;
+			aFracQ16 = fracQ16;
+
+			v.pos += v.step;
+			return true;
+		}
 		void mixVoicesFloatLocked(float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize, const short *aSamples);
 		void mixVoicesIntLocked(float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize, const short *aSamples);
 		void mixVoicesInt32Locked(float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize, const short *aSamples);
